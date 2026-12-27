@@ -24,6 +24,13 @@
 #include "rs485.h"
 #include "niu_controller.h"
 #include "niu_series_u.h"
+#include "i2c_util.h"
+#include "global_devices.h"
+#include "rtc_sd3078.h"
+#include "memory_util.h"
+#include "adc_util.h"
+
+#include <string.h>
 
 /* Global typedef */
 
@@ -100,6 +107,88 @@ void test_serial_number_crc16() {
     return;
 }
 
+static void test_sd3078_user_memory() {
+    rs485_enable_send();
+    const char* msg = "check user memory ";
+    uart_send_frame((uint8_t*)msg, strlen(msg));
+
+    char buffer[128];
+    uint8_t memory_buffer[SD3078_USER_RAM_SIZE];
+    uint8_t out_memory_buffer[SD3078_USER_RAM_SIZE];
+    memset(memory_buffer, 0xff, sizeof(memory_buffer));
+    sd3078_write_user_ram(0, memory_buffer, sizeof(memory_buffer));
+    sd3078_read_user_ram(0, out_memory_buffer, sizeof(out_memory_buffer));
+    for (uint8_t i = 0; i < sizeof(memory_buffer); ++i) {
+        if (memory_buffer[i] != out_memory_buffer[i]) {
+            snprintf(buffer, sizeof(buffer), "bad index %d should %02x but %02x. ", i, memory_buffer[i], out_memory_buffer[i]);
+            uart_send_frame((uint8_t *)buffer, strlen(buffer));
+        }
+    }
+    memset(memory_buffer, 0x00, sizeof(memory_buffer));
+    sd3078_write_user_ram(0, memory_buffer, sizeof(memory_buffer));
+    sd3078_read_user_ram(0, out_memory_buffer, sizeof(out_memory_buffer));
+    for (uint8_t i = 0; i < sizeof(memory_buffer); ++i) {
+        if (memory_buffer[i] != out_memory_buffer[i]) {
+            snprintf(buffer, sizeof(buffer), "bad index %d should %02x but %02x. ", i, memory_buffer[i], out_memory_buffer[i]);
+            uart_send_frame((uint8_t *)buffer, strlen(buffer));
+        }
+    }
+    uart_send_frame((uint8_t*)"\n", strlen("\n"));
+    rs485_enable_receive();
+}
+
+void test_sd3078() {
+    char buffer[128];
+
+    while (1) {
+        if (g_has_sd3078) {
+            struct RtcTime time = sd3078_read_time();
+            char rtc_time_string[RTC_TIME_STRING_SIZE];
+            rtc_time_to_string(time, (char *)rtc_time_string, sizeof(rtc_time_string));
+            int8_t temperature = sd3078_read_temperature();
+            snprintf(buffer, sizeof(buffer), "RTC time: %s. temperature %d\n", rtc_time_string, temperature);
+
+            rs485_enable_send();
+            uart_send_frame((uint8_t *)buffer, strlen(buffer));
+            rs485_enable_receive();
+
+            test_sd3078_user_memory();
+
+            uint8_t memory_buffer[SD3078_USER_RAM_SIZE];
+            uint8_t read_count = 16;
+            sd3078_read_user_ram(0, memory_buffer, read_count);
+
+            rs485_enable_send();
+            for (uint8_t i = 0; i < read_count; ++i) {
+                snprintf(buffer, sizeof(buffer), "%02x ", memory_buffer[i]);
+                uart_send_frame((uint8_t *)buffer, strlen(buffer));
+            }
+            uart_send_frame((uint8_t*)"\n", strlen("\n"));
+            rs485_enable_receive();
+
+        } else {
+            snprintf(buffer, sizeof(buffer), "No SD3078 RTC detected\n");
+
+            rs485_enable_send();
+            uart_send_frame((uint8_t *)buffer, strlen(buffer));
+            rs485_enable_receive();
+        }
+        delay_ms(1000);
+    }
+}
+
+void test_adc() {
+    char buffer[128];
+    while (1) {
+        uint16_t adc_vref_val = adc_measure_vref();
+        uint32_t vdd_mv = adc_calc_vdd_mv(adc_vref_val);
+        snprintf(buffer, sizeof(buffer), "VREF %d VDD %d\n", adc_vref_val, vdd_mv);
+        rs485_enable_send();
+        uart_send_frame((uint8_t *)buffer, strlen(buffer));
+        rs485_enable_receive();
+        delay_ms(300);
+    }
+}
 
 int main(void)
 {
@@ -117,11 +206,17 @@ int main(void)
 
     init_tim2_timer_interrupt();
     rs485_init_half_duplex();
+    i2c_init();
+    adc_init();
+
+    global_devices_init();
 
     // test_rs485_send();
     // test_rs485_echo_single_byte();
     // test_rs485_echo_frame();
     // test_serial_number_crc16();
+    // test_sd3078();
+    // test_adc();
 
     niu_main();
 

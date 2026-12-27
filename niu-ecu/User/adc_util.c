@@ -39,10 +39,28 @@ void adc_init(void)
 }
 
 
-uint16_t adc_measure() {
+uint16_t adc_measure_channel(uint8_t channel) {
+    ADC_RegularChannelConfig(ADC1, channel, 1, ADC_SampleTime_241Cycles);
+    ADC_ClearFlag(ADC1, ADC_FLAG_EOC);
+
     uint16_t adc_val = 0;
     ADC_SoftwareStartConvCmd(ADC1, ENABLE);
     while(!ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC)) {}  // wait
     adc_val = ADC_GetConversionValue(ADC1);
     return adc_val;
+}
+
+
+uint16_t adc_measure() {
+    return adc_measure_channel(ADC_Channel_2);
+}
+
+uint16_t adc_measure_vref() {
+    // internal 1.2V voltage reference
+    return adc_measure_channel(ADC_Channel_Vrefint);
+}
+
+uint32_t adc_calc_vdd_mv(uint16_t adc_vref_val) {
+    // VDD = 1.2 * 1023 / ADCvref
+    return 1227600 / adc_vref_val;
 }

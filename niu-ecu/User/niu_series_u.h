@@ -126,7 +126,7 @@ struct PayloadBMSInfoRequest {
     uint8_t req_0;
     uint8_t req_1;
 };
-_Static_assert(sizeof(struct PayloadFOCInfoRequest) == 2, "bad size");
+_Static_assert(sizeof(struct PayloadBMSInfoRequest) == 2, "bad size");
 extern const struct PayloadBMSInfoRequest PayloadBMSInfoRequestDefault;
 struct PayloadBMSInfoResponse {
     uint8_t voltage_0;
@@ -149,5 +149,24 @@ _Static_assert(sizeof(struct PayloadBMSInfoResponse) == 0x0f, "bad size");
 
 
 void niu_main();
+
+void save_niu_mileage();
+
+uint32_t read_niu_mileage();
+
+void write_niu_mileage(uint32_t mileage);
+
+uint32_t measure_voltage_mv(uint8_t coeff);
+
+struct StaticBMSInfo {
+    bool valid;
+    uint16_t cycles;
+    uint16_t cell_min_voltage;
+    uint16_t cell_max_voltage;
+};
+
+extern struct StaticBMSInfo g_static_bms_info;
+
+void refresh_static_bms_info();
 
 #endif
